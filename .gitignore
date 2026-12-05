@@ -1,0 +1,50 @@
+# Python & Virtual Environments
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.Python
+.venv/
+venv/
+env/
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Node / Frontend / Vite
+node_modules/
+frontend/node_modules/
+frontend/dist/
+dist/
+*.tsbuildinfo
+.vite/
+coverage/
+
+# Environment & Secrets (keep .env.example templates only)
+.env
+.env.*
+!.env.example
+frontend/.env
+frontend/.env.*
+!frontend/.env.example
+*.env.backup
+*.pem
+*.key
+*.p12
+*.pfx
+*.secret
+docker-compose.override.yml
+
+# Runtime Logs & Diagnostic Markers (keep logs/.gitkeep)
+logs/*.log
+logs/*.log.*
+logs/*.json
+logs/markers/
+!logs/.gitkeep
+
+# IDE / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+desktop.ini
