@@ -51,17 +51,36 @@ export class ApiClientError extends Error {
   }
 }
 
+const LOCAL_API_URL_PATTERN = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?(\/.*)?$/i;
+
 export function getApiBaseUrl(): string {
-  const configured = import.meta.env.VITE_API_BASE_URL as string | undefined;
-  return (configured && configured.trim() ? configured.trim() : "http://localhost:8000").replace(
-    /\/+$/,
-    "",
-  );
+  const configured = ((import.meta.env.VITE_API_BASE_URL as string | undefined) ?? "").trim();
+  const browserHost =
+    typeof window !== "undefined" ? window.location.hostname.toLowerCase() : "";
+  const isHostedOrigin =
+    Boolean(browserHost) && browserHost !== "localhost" && browserHost !== "127.0.0.1";
+
+  if (configured) {
+    if (isHostedOrigin && LOCAL_API_URL_PATTERN.test(configured)) {
+      return "/api";
+    }
+    return configured.replace(/\/+$/, "");
+  }
+  if (isHostedOrigin) {
+    return "/api";
+  }
+  return "http://localhost:8000";
 }
 
 export function getConfiguredDomain(): string {
   const domain = import.meta.env.VITE_APP_DOMAIN as string | undefined;
-  return domain && domain.trim() ? domain.trim() : "ops.sentriops.local";
+  if (domain && domain.trim()) {
+    return domain.trim();
+  }
+  if (typeof window !== "undefined" && window.location.hostname) {
+    return window.location.hostname;
+  }
+  return "ops.sentriops.local";
 }
 
 export function getPollIntervalMs(): number {

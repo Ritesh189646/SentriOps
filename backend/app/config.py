@@ -1,15 +1,22 @@
 """Environment-based configuration for the SentriOps backend."""
 
 from functools import lru_cache
+import os
 from pathlib import Path
 from typing import Any, Literal
+from urllib.parse import parse_qs, unquote, urlsplit
 
-from pydantic import Field, SecretStr, field_validator
+from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 VALID_ENVIRONMENTS = {"development", "staging", "production", "test"}
 VALID_LOG_LEVELS = {"DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"}
 _PROJECT_ENV_FILE = Path(__file__).resolve().parent.parent.parent / ".env"
+
+
+def is_serverless_runtime() -> bool:
+    """Return True when executing in a serverless environment such as Vercel."""
+    return bool(os.getenv("VERCEL") or os.getenv("VERCEL_ENV"))
 
 
 class Settings(BaseSettings):
@@ -32,6 +39,8 @@ class Settings(BaseSettings):
     postgres_db: str = Field(..., min_length=1)
     postgres_user: str = Field(..., min_length=1)
     postgres_password: SecretStr = Field(..., min_length=1)
+    postgres_sslmode: str | None = None
+    database_url: SecretStr | None = None
     db_connect_timeout: int = Field(default=3, ge=1, le=60)
 
     # Phase 2: Monitoring and Incident Detection settings
@@ -99,11 +108,61 @@ class Settings(BaseSettings):
     service_test_allow_local_targets: bool = False
     service_test_allowed_hosts: list[str] = Field(default_factory=list)
 
+    @model_validator(mode="before")
+    @classmethod
+    def apply_database_url_and_serverless_defaults(cls, data: Any) -> Any:
+        """Populate Postgres fields from DATABASE_URL and serverless-safe defaults when unset."""
+        if not isinstance(data, dict):
+            return data
+        updated = dict(data)
+
+        raw_db_url = updated.get("database_url")
+        if raw_db_url is None:
+            raw_db_url = os.getenv("DATABASE_URL")
+        if isinstance(raw_db_url, SecretStr):
+            raw_db_url = raw_db_url.get_secret_value()
+        if isinstance(raw_db_url, str) and raw_db_url.strip():
+            parsed = urlsplit(raw_db_url.strip())
+            if parsed.scheme in {"postgres", "postgresql"} and parsed.hostname:
+                updated.setdefault("postgres_host", parsed.hostname)
+                if parsed.port:
+                    updated.setdefault("postgres_port", parsed.port)
+                db_name = parsed.path.lstrip("/")
+                if db_name:
+                    updated.setdefault("postgres_db", unquote(db_name))
+                if parsed.username:
+                    updated.setdefault("postgres_user", unquote(parsed.username))
+                if parsed.password is not None:
+                    updated.setdefault("postgres_password", unquote(parsed.password))
+                query_params = parse_qs(parsed.query)
+                sslmode_vals = query_params.get("sslmode")
+                if sslmode_vals and sslmode_vals[0].strip():
+                    updated.setdefault("postgres_sslmode", sslmode_vals[0].strip())
+
+        if is_serverless_runtime():
+            if "LOG_FILE" not in os.environ and "log_file" not in updated:
+                updated["log_file"] = None
+            if "PENDING_INCIDENTS_FILE" not in os.environ and "pending_incidents_file" not in updated:
+                updated["pending_incidents_file"] = "/tmp/sentriops/pending_incidents.json"
+            if "DIAGNOSTIC_MARKER_DIR" not in os.environ and "diagnostic_marker_dir" not in updated:
+                updated["diagnostic_marker_dir"] = "/tmp/sentriops/markers"
+            if "DEV_FAULT_FILE" not in os.environ and "dev_fault_file" not in updated:
+                updated["dev_fault_file"] = "/tmp/sentriops/dev_api_fault.json"
+            if "MCP_TRANSPORT" not in os.environ and "mcp_transport" not in updated:
+                updated["mcp_transport"] = "inprocess"
+            if "MONITORING_ENABLED" not in os.environ and "monitoring_enabled" not in updated:
+                updated["monitoring_enabled"] = False
+            if "DB_CONNECT_TIMEOUT" not in os.environ and "db_connect_timeout" not in updated:
+                updated["db_connect_timeout"] = 10
+
+        return updated
+
     @field_validator(
         "sie_base_url",
         "sie_rerank_model",
         "mcp_server_url",
         "dev_fault_file",
+        "postgres_sslmode",
         mode="before",
     )
     @classmethod
@@ -113,7 +172,7 @@ class Settings(BaseSettings):
             return None
         return value
 
-    @field_validator("sie_api_key", "gemini_api_key", "approval_admin_token", mode="before")
+    @field_validator("sie_api_key", "gemini_api_key", "approval_admin_token", "database_url", mode="before")
     @classmethod
     def empty_secret_to_none(cls, value: Any) -> Any:
         """Convert blank optional secret env values into None."""
@@ -196,6 +255,7 @@ class Settings(BaseSettings):
         secrets: list[str] = []
         for candidate in (
             self.postgres_password,
+            self.database_url,
             self.gemini_api_key,
             self.sie_api_key,
             self.approval_admin_token,
@@ -204,6 +264,10 @@ class Settings(BaseSettings):
             if val:
                 secrets.append(val)
         return tuple(secrets)
+
+    def is_serverless(self) -> bool:
+        """Return True when running in a serverless runtime such as Vercel."""
+        return is_serverless_runtime()
 
 
 @lru_cache

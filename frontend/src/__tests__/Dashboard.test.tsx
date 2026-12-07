@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { apiClient } from "../api/client";
+import { apiClient, getApiBaseUrl } from "../api/client";
 import { Layout } from "../components/Layout";
 import { usePolling } from "../hooks/usePolling";
 import { ApprovalsPage } from "../pages/ApprovalsPage";
@@ -627,5 +627,29 @@ describe("SentriOps Dashboard Phase 8 Tests", () => {
     expect(screen.getByRole("dialog", { name: /Service test run details/i })).toHaveTextContent(
       "Endpoint returned error HTTP 503",
     );
+  });
+
+  it("defaults API base URL to /api on non-localhost production origins", () => {
+    expect(getApiBaseUrl()).toBe("http://localhost:8000");
+
+    const originalLocation = window.location;
+    Object.defineProperty(window, "location", {
+      configurable: true,
+      value: { ...originalLocation, hostname: "sentriops.vercel.app" },
+    });
+    vi.stubEnv("VITE_API_BASE_URL", "");
+    try {
+      expect(getApiBaseUrl()).toBe("/api");
+      vi.stubEnv("VITE_API_BASE_URL", "http://localhost:8000");
+      expect(getApiBaseUrl()).toBe("/api");
+      vi.stubEnv("VITE_API_BASE_URL", "https://api.sentriops.example");
+      expect(getApiBaseUrl()).toBe("https://api.sentriops.example");
+    } finally {
+      vi.unstubAllEnvs();
+      Object.defineProperty(window, "location", {
+        configurable: true,
+        value: originalLocation,
+      });
+    }
   });
 });

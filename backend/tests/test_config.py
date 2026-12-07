@@ -97,3 +97,35 @@ def test_sensitive_data_filter_redacts_secrets() -> None:
     assert "secretpass" not in record.getMessage()
     assert "my_local_secret" not in record.getMessage()
     assert "***" in record.getMessage()
+
+
+def test_database_url_and_serverless_defaults(monkeypatch) -> None:
+    """DATABASE_URL populates Postgres settings and Vercel defaults avoid /app/logs and bg loops."""
+    for key in (
+        "POSTGRES_HOST",
+        "POSTGRES_PORT",
+        "POSTGRES_DB",
+        "POSTGRES_USER",
+        "POSTGRES_PASSWORD",
+        "POSTGRES_SSLMODE",
+        "LOG_FILE",
+        "MCP_TRANSPORT",
+        "MONITORING_ENABLED",
+    ):
+        monkeypatch.delenv(key, raising=False)
+    monkeypatch.setenv("VERCEL", "1")
+    settings = Settings(
+        database_url="postgresql://neon_user:neon_secret@ep-demo.us-east-2.aws.neon.tech:5432/sentriops?sslmode=require",
+        _env_file=None,
+    )
+
+    assert settings.postgres_host == "ep-demo.us-east-2.aws.neon.tech"
+    assert settings.postgres_port == 5432
+    assert settings.postgres_db == "sentriops"
+    assert settings.postgres_user == "neon_user"
+    assert settings.postgres_password.get_secret_value() == "neon_secret"
+    assert settings.postgres_sslmode == "require"
+    assert settings.log_file is None
+    assert settings.mcp_transport == "inprocess"
+    assert settings.monitoring_enabled is False
+    assert "neon_secret" in settings.get_all_secrets()

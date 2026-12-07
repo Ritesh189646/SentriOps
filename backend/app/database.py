@@ -42,14 +42,17 @@ def _sanitize_db_error(exc: Exception, settings: Settings) -> str:
 
 def get_connection(settings: Settings) -> psycopg.Connection:
     """Open a PostgreSQL connection using validated environment settings."""
-    return psycopg.connect(
-        host=settings.postgres_host,
-        port=settings.postgres_port,
-        dbname=settings.postgres_db,
-        user=settings.postgres_user,
-        password=settings.postgres_password.get_secret_value(),
-        connect_timeout=settings.db_connect_timeout,
-    )
+    connect_kwargs: dict[str, object] = {
+        "host": settings.postgres_host,
+        "port": settings.postgres_port,
+        "dbname": settings.postgres_db,
+        "user": settings.postgres_user,
+        "password": settings.postgres_password.get_secret_value(),
+        "connect_timeout": settings.db_connect_timeout,
+    }
+    if settings.postgres_sslmode:
+        connect_kwargs["sslmode"] = settings.postgres_sslmode
+    return psycopg.connect(**connect_kwargs)
 
 
 def check_database_connection(settings: Settings) -> DatabaseStatus:
