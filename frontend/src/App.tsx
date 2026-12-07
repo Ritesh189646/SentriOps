@@ -9,6 +9,7 @@ import { IncidentsPage } from "./pages/IncidentsPage";
 import { PrivacyPolicyPage, TermsPage } from "./pages/LegalPages";
 import { ObservabilityPage } from "./pages/ObservabilityPage";
 import { OverviewPage } from "./pages/OverviewPage";
+import { ServiceTestingPage } from "./pages/ServiceTestingPage";
 import { StatusPage } from "./pages/StatusPage";
 
 function resolveTitle(pathname: string): string {
@@ -18,6 +19,7 @@ function resolveTitle(pathname: string): string {
   if (pathname === "/approvals") return "Human Approval Queue";
   if (pathname === "/observability") return "Agent Activity and Audit Ledger";
   if (pathname === "/status") return "System and Integration Status";
+  if (pathname === "/service-testing") return "Service Testing";
   if (pathname === "/privacy") return "Privacy Policy";
   if (pathname === "/terms") return "Terms and Conditions";
   return "SentriOps";
@@ -53,6 +55,7 @@ export function AppShell() {
         <Route path="/approvals" element={<ApprovalsPage />} />
         <Route path="/observability" element={<ObservabilityPage />} />
         <Route path="/status" element={<StatusPage />} />
+        <Route path="/service-testing" element={<ServiceTestingPage />} />
         <Route path="/privacy" element={<PrivacyPolicyPage />} />
         <Route path="/terms" element={<TermsPage />} />
       </Routes>

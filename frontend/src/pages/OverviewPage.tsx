@@ -1,7 +1,17 @@
 import { useCallback, useState } from "react";
 import { Link } from "react-router-dom";
 import { apiClient, getPollIntervalMs } from "../api/client";
-import { StatusBadge, formatTimestamp } from "../components/StatusBadge";
+import {
+  ActivityIcon,
+  AlertIcon,
+  CheckCircleIcon,
+  DatabaseIcon,
+  PlayIcon,
+  RefreshIcon,
+  ServerIcon,
+  ShieldIcon,
+} from "../components/Icons";
+import { StatusBadge, formatRelativeTime, formatTimestamp } from "../components/StatusBadge";
 import { usePolling } from "../hooks/usePolling";
 import type {
   AIStatusResponse,
@@ -102,6 +112,7 @@ export function OverviewPage() {
   }
 
   const incidentItems = data?.incidents?.items ?? [];
+  const totalCount = incidentItems.length;
   const openCount = incidentItems.filter((i) => i.status === "open").length;
   const resolvedCount = incidentItems.filter((i) => i.status === "resolved").length;
 
@@ -118,19 +129,29 @@ export function OverviewPage() {
     <div>
       {data?.incidentsError && (
         <div className="alert alert-error" role="alert">
-          Backend incident endpoint unavailable: {data.incidentsError}
+          <span>Backend incident endpoint unavailable: {data.incidentsError}</span>
         </div>
       )}
-      {actionMessage && <div className="alert alert-ok">{actionMessage}</div>}
-      {actionError && <div className="alert alert-error">{actionError}</div>}
+      {actionMessage && (
+        <div className="alert alert-ok" role="status">
+          <span>{actionMessage}</span>
+        </div>
+      )}
+      {actionError && (
+        <div className="alert alert-error" role="alert">
+          <span>{actionError}</span>
+        </div>
+      )}
 
       <div className="card-header" style={{ marginBottom: 14 }}>
-        <div className="muted">
+        <div className="subtext">
           Last synced: <span className="mono">{formatTimestamp(lastUpdatedAt)}</span>
+          {lastUpdatedAt ? ` (${formatRelativeTime(lastUpdatedAt)})` : ""}
         </div>
         <div className="row-actions">
           <button className="btn" onClick={() => void refresh()} type="button">
-            Refresh
+            <RefreshIcon size={14} />
+            <span>Refresh</span>
           </button>
           <button
             className="btn btn-primary"
@@ -138,24 +159,35 @@ export function OverviewPage() {
             disabled={triggeringMonitor}
             type="button"
           >
-            {triggeringMonitor ? "Running Cycle..." : "Run Monitoring Cycle"}
+            <PlayIcon size={14} />
+            <span>{triggeringMonitor ? "Running Cycle..." : "Run Monitoring Cycle"}</span>
           </button>
         </div>
       </div>
 
       <section className="grid-metrics" aria-label="Incident and system summary">
         <div className="metric-card">
-          <div className="metric-label">Total Incidents</div>
+          <div className="metric-card-top">
+            <div className="metric-label">Total Incidents</div>
+            <span className="metric-icon" aria-hidden="true">
+              <ActivityIcon size={16} />
+            </span>
+          </div>
           <div className="metric-value">
-            {data?.incidents ? data.incidents.items.length : "Unavailable"}
+            {data?.incidents ? totalCount : "Unavailable"}
           </div>
           <div className="metric-sub">
-            Storage: {data?.incidents?.storage_mode ?? "Unavailable"}
+            Storage: <span className="mono">{data?.incidents?.storage_mode ?? "Unavailable"}</span>
           </div>
         </div>
 
         <div className="metric-card">
-          <div className="metric-label">Active Incidents</div>
+          <div className="metric-card-top">
+            <div className="metric-label">Active Incidents</div>
+            <span className="metric-icon" aria-hidden="true">
+              <AlertIcon size={16} />
+            </span>
+          </div>
           <div className="metric-value">
             {data?.incidents ? openCount : "Unavailable"}
           </div>
@@ -163,7 +195,12 @@ export function OverviewPage() {
         </div>
 
         <div className="metric-card">
-          <div className="metric-label">Resolved Incidents</div>
+          <div className="metric-card-top">
+            <div className="metric-label">Resolved Incidents</div>
+            <span className="metric-icon" aria-hidden="true">
+              <CheckCircleIcon size={16} />
+            </span>
+          </div>
           <div className="metric-value">
             {data?.incidents ? resolvedCount : "Unavailable"}
           </div>
@@ -171,7 +208,12 @@ export function OverviewPage() {
         </div>
 
         <div className="metric-card">
-          <div className="metric-label">Pending Approvals</div>
+          <div className="metric-card-top">
+            <div className="metric-label">Pending Approvals</div>
+            <span className="metric-icon" aria-hidden="true">
+              <ShieldIcon size={16} />
+            </span>
+          </div>
           <div className="metric-value">
             {data?.pendingApprovals ? data.pendingApprovals.count : "Unavailable"}
           </div>
@@ -184,7 +226,10 @@ export function OverviewPage() {
       <section className="grid-2col">
         <div className="card">
           <div className="card-header">
-            <h2 className="card-title">Health and Monitoring</h2>
+            <div className="card-title-row">
+              <DatabaseIcon size={16} />
+              <h2 className="card-title">Health and Monitoring</h2>
+            </div>
             <StatusBadge value={data?.health?.status ?? "Unavailable"} />
           </div>
           <div className="kv-grid">
@@ -229,7 +274,10 @@ export function OverviewPage() {
 
         <div className="card">
           <div className="card-header">
-            <h2 className="card-title">Agent Integrations and Severity</h2>
+            <div className="card-title-row">
+              <ServerIcon size={16} />
+              <h2 className="card-title">Agent Integrations and Severity</h2>
+            </div>
             <Link to="/status">Full status view</Link>
           </div>
           <div className="kv-grid" style={{ marginBottom: 14 }}>
@@ -284,7 +332,35 @@ export function OverviewPage() {
           </div>
 
           <div className="metric-label">Incidents by Severity</div>
-          <div className="row-actions">
+          {data?.incidents && totalCount > 0 && (
+            <div className="severity-bar" aria-label="Severity distribution bar">
+              {bySeverity.critical > 0 && (
+                <div
+                  className="severity-seg-critical"
+                  style={{ width: `${(bySeverity.critical / totalCount) * 100}%` }}
+                />
+              )}
+              {bySeverity.high > 0 && (
+                <div
+                  className="severity-seg-high"
+                  style={{ width: `${(bySeverity.high / totalCount) * 100}%` }}
+                />
+              )}
+              {bySeverity.medium > 0 && (
+                <div
+                  className="severity-seg-medium"
+                  style={{ width: `${(bySeverity.medium / totalCount) * 100}%` }}
+                />
+              )}
+              {bySeverity.low > 0 && (
+                <div
+                  className="severity-seg-low"
+                  style={{ width: `${(bySeverity.low / totalCount) * 100}%` }}
+                />
+              )}
+            </div>
+          )}
+          <div className="row-actions" style={{ marginTop: 8 }}>
             <span className="badge badge-danger">critical: {data?.incidents ? bySeverity.critical : "Unavailable"}</span>
             <span className="badge badge-danger">high: {data?.incidents ? bySeverity.high : "Unavailable"}</span>
             <span className="badge badge-warn">medium: {data?.incidents ? bySeverity.medium : "Unavailable"}</span>
@@ -295,7 +371,10 @@ export function OverviewPage() {
 
       <section className="card">
         <div className="card-header">
-          <h2 className="card-title">Recent Incidents</h2>
+          <div className="card-title-row">
+            <AlertIcon size={16} />
+            <h2 className="card-title">Recent Incidents</h2>
+          </div>
           <Link to="/incidents">View all incidents</Link>
         </div>
         {recentIncidents.length === 0 ? (
@@ -310,6 +389,7 @@ export function OverviewPage() {
                   <th>Status</th>
                   <th>Source</th>
                   <th>Last Seen</th>
+                  <th>Action</th>
                 </tr>
               </thead>
               <tbody>
@@ -328,7 +408,15 @@ export function OverviewPage() {
                       <StatusBadge value={inc.status} />
                     </td>
                     <td className="mono">{inc.source}</td>
-                    <td className="mono">{formatTimestamp(inc.last_seen_at)}</td>
+                    <td>
+                      <div className="mono">{formatTimestamp(inc.last_seen_at)}</div>
+                      <div className="subtext">{formatRelativeTime(inc.last_seen_at)}</div>
+                    </td>
+                    <td>
+                      <Link to={`/incidents/${inc.id}`} className="btn btn-sm">
+                        Inspect
+                      </Link>
+                    </td>
                   </tr>
                 ))}
               </tbody>

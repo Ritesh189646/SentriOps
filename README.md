@@ -100,6 +100,16 @@ sentriops/
    cd frontend && npm test && npm run build
    ```
 
+## Service Testing Module
+
+SentriOps includes an authorized **Service Testing** workflow integrated with Human Approvals, Audit Ledger, Incident Management, SIE retrieval, Gemini diagnosis, and the MCP tool allowlist:
+
+- **Authorization & SSRF Guardrails:** Targets registered via `POST /service-testing/services` require `ownership_confirmed=true`, reject cloud metadata / private / loopback IPs unless explicitly allowlisted, and create a pending Phase 6 approval request (`authorize_service_target`). Executing checks (`POST /service-testing/services/{service_id}/run`) is blocked (`403`) until human approval is granted in the **Human Approval Queue**, and can be revoked anytime via `POST /service-testing/services/{service_id}/revoke`.
+- **Safe Non-Destructive Checks:** Performs bounded read-only health checks, HTTP status verification, round-trip latency measurements, and HTTPS SSL certificate expiry inspection persisted in PostgreSQL (`monitored_services` and `service_test_runs` via migration `007_create_service_testing.sql`).
+- **Incident & AI Integration:** Failed or degraded runs automatically upsert an open incident, store factual `service_check_result` evidence, invoke SIE indexing/retrieval + Gemini diagnosis (`auto_diagnose_on_failure`), and resolve open incidents when checks recover.
+- **MCP Allowlist:** Exposes `run_registered_service_test` (`READ_ONLY`) strictly for already-authorized targets.
+- **Dashboard Navigation:** Accessible under **Service Testing** (`/service-testing`) immediately below **System Status** in the left navigation rail.
+
 ## Documentation
 
 - [Phase 1 Architecture](docs/PHASE_1_ARCHITECTURE.md)

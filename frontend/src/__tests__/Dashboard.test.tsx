@@ -2,15 +2,20 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { apiClient } from "../api/client";
+import { Layout } from "../components/Layout";
 import { usePolling } from "../hooks/usePolling";
 import { ApprovalsPage } from "../pages/ApprovalsPage";
 import { IncidentDetailPage } from "../pages/IncidentDetailPage";
 import { IncidentsPage } from "../pages/IncidentsPage";
+import { PrivacyPolicyPage, TermsPage } from "../pages/LegalPages";
+import { ObservabilityPage } from "../pages/ObservabilityPage";
 import { OverviewPage } from "../pages/OverviewPage";
+import { ServiceTestingPage } from "../pages/ServiceTestingPage";
 import { StatusPage } from "../pages/StatusPage";
 import type {
   AIStatusResponse,
   ApprovalRecord,
+  AuditEventRecord,
   AuditVerificationResult,
   DiagnosisRecord,
   EvidenceRecord,
@@ -18,6 +23,8 @@ import type {
   IncidentRecord,
   MonitoringStatusResponse,
   RemediationRecord,
+  ServiceTargetRecord,
+  ServiceTestRunRecord,
 } from "../types/api";
 
 const SAMPLE_INCIDENT_ID = "11111111-1111-4111-8111-111111111111";
@@ -446,5 +453,179 @@ describe("SentriOps Dashboard Phase 8 Tests", () => {
     });
     expect(fetcher).toHaveBeenCalledTimes(2);
     vi.useRealTimers();
+  });
+
+  it("opens structured Inspect detail modal in ApprovalsPage", async () => {
+    const decidedApproval: ApprovalRecord = {
+      approval_id: SAMPLE_APP_ID,
+      incident_id: SAMPLE_INCIDENT_ID,
+      requested_tool: "restart_api_service",
+      validated_arguments: { reason: "Recover unhealthy API" },
+      arguments_hash: "deadbeef1234",
+      action_description: "Restart local API",
+      risk_level: "MUTATING",
+      requested_at: "2026-12-04T00:00:00Z",
+      expires_at: "2099-01-01T00:00:00Z",
+      approval_status: "executed",
+      approver_id: "sre-lead",
+      decision_at: "2026-12-04T00:01:00Z",
+      executed_at: "2026-12-04T00:02:00Z",
+    };
+
+    vi.spyOn(apiClient, "listPendingApprovals").mockResolvedValue({ items: [], count: 0 });
+    vi.spyOn(apiClient, "listApprovals").mockResolvedValue({
+      items: [decidedApproval],
+      count: 1,
+    });
+
+    render(
+      <MemoryRouter>
+        <ApprovalsPage />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText("sre-lead")).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Inspect" }));
+    const dialog = screen.getByRole("dialog", { name: /Approval details/i });
+    expect(dialog).toHaveTextContent("Approval Record Detail");
+    expect(dialog).toHaveTextContent("deadbeef1234");
+  });
+
+  it("renders Agent Activity table, filters events, and inspects audit hash links", async () => {
+    const sampleEvent: AuditEventRecord = {
+      sequence_id: 42,
+      event_id: "77777777-7777-4777-8777-777777777777",
+      event_type: "recovery_verified",
+      incident_id: SAMPLE_INCIDENT_ID,
+      actor: "recovery_verification_service",
+      timestamp: "2026-12-04T00:05:00Z",
+      action_summary: "Verified API health recovered",
+      decision: "recovered",
+      relevant_references: { remediation_id: SAMPLE_REM_ID },
+      previous_hash: "0".repeat(64),
+      current_hash: "a".repeat(64),
+    };
+
+    vi.spyOn(apiClient, "listAuditEvents").mockResolvedValue({
+      items: [sampleEvent],
+      count: 1,
+    });
+    vi.spyOn(apiClient, "verifyAuditChain").mockResolvedValue(sampleAuditVerify);
+
+    render(
+      <MemoryRouter>
+        <ObservabilityPage />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText("Verified API health recovered")).toBeInTheDocument();
+    });
+    expect(screen.getByText(/Audit Hash Chain Integrity:/i)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Inspect" }));
+    const modal = screen.getByRole("dialog", { name: /Audit event details/i });
+    expect(modal).toHaveTextContent("Audit Ledger Event #42");
+    expect(modal).toHaveTextContent("a".repeat(64));
+  });
+
+  it("renders navigation layout, Privacy Policy, and Terms pages cleanly", () => {
+    render(
+      <MemoryRouter>
+        <Layout title="Operational Overview" backendHealthStatus="healthy" pendingApprovalCount={2}>
+          <PrivacyPolicyPage />
+          <TermsPage />
+        </Layout>
+      </MemoryRouter>,
+    );
+
+    expect(screen.getByRole("link", { name: /Operational Overview/i })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Human Approval Queue/i })).toHaveTextContent("2");
+    expect(screen.getByRole("link", { name: /Service Testing/i })).toBeInTheDocument();
+    expect(screen.getByText("Privacy and Telemetry Policy")).toBeInTheDocument();
+    expect(screen.getByText("Terms and Conditions of Operation")).toBeInTheDocument();
+
+    const navLinks = screen.getAllByRole("link");
+    const statusIdx = navLinks.findIndex((el) => el.textContent?.includes("System Status"));
+    const testingIdx = navLinks.findIndex((el) => el.textContent?.includes("Service Testing"));
+    expect(testingIdx).toBe(statusIdx + 1);
+  });
+
+  it("renders Service Testing page, enforces ownership confirmation, and runs authorized checks", async () => {
+    const sampleService: ServiceTargetRecord = {
+      service_id: "88888888-8888-4888-8888-888888888888",
+      name: "Edge Status API",
+      base_url: "https://status.example.com",
+      health_path: "/health",
+      authorized_by: "sre-operator",
+      authorization_note: "Owned status endpoint",
+      ownership_confirmed: true,
+      authorization_status: "approved",
+      approval_id: SAMPLE_APP_ID,
+      check_health: true,
+      check_http_status: true,
+      check_response_time: true,
+      check_ssl: true,
+      expected_status_code: 200,
+      max_response_time_ms: 2000,
+      ssl_expiry_warning_days: 14,
+      auto_diagnose_on_failure: true,
+      last_test_status: "failed",
+      last_tested_at: "2026-12-04T00:05:00Z",
+      created_at: "2026-12-04T00:00:00Z",
+      updated_at: "2026-12-04T00:05:00Z",
+    };
+
+    const sampleRun: ServiceTestRunRecord = {
+      test_run_id: "99999999-9999-4999-8999-999999999999",
+      service_id: sampleService.service_id,
+      triggered_by: "sre-operator",
+      overall_status: "failed",
+      http_status: 503,
+      response_time_ms: 140.2,
+      ssl_valid: true,
+      ssl_days_remaining: 45,
+      checks: [
+        {
+          check_name: "health",
+          status: "failed",
+          detail: "Endpoint returned error HTTP 503",
+          observed: { http_status: 503 },
+        },
+      ],
+      failure_reason: "Endpoint returned error HTTP 503",
+      incident_id: SAMPLE_INCIDENT_ID,
+      diagnosis_id: SAMPLE_DIAG_ID,
+      started_at: "2026-12-04T00:05:00Z",
+      completed_at: "2026-12-04T00:05:01Z",
+    };
+
+    vi.spyOn(apiClient, "listServices").mockResolvedValue({ items: [sampleService], count: 1 });
+    vi.spyOn(apiClient, "listServiceRuns").mockResolvedValue({ items: [sampleRun], count: 1 });
+    const runSpy = vi.spyOn(apiClient, "runServiceTest").mockResolvedValue(sampleRun);
+
+    render(
+      <MemoryRouter>
+        <ServiceTestingPage />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getAllByText("Edge Status API").length).toBeGreaterThanOrEqual(1);
+    });
+    expect(screen.getByText(/Test Execution History \(1\)/i)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Run Safe Checks" }));
+    await waitFor(() => {
+      expect(runSpy).toHaveBeenCalledWith(sampleService.service_id, "sre-operator");
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Inspect" }));
+    expect(screen.getByRole("dialog", { name: /Service test run details/i })).toHaveTextContent(
+      "Endpoint returned error HTTP 503",
+    );
   });
 });

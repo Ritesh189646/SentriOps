@@ -1,7 +1,8 @@
 import { useCallback, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { apiClient, getPollIntervalMs } from "../api/client";
-import { StatusBadge, formatTimestamp } from "../components/StatusBadge";
+import { AlertIcon, RefreshIcon, SearchIcon } from "../components/Icons";
+import { StatusBadge, formatRelativeTime, formatTimestamp } from "../components/StatusBadge";
 import { usePolling } from "../hooks/usePolling";
 import type { IncidentSeverity, IncidentStatus } from "../types/api";
 
@@ -58,28 +59,35 @@ export function IncidentsPage() {
   return (
     <div className="card">
       <div className="card-header">
-        <h2 className="card-title">Incident Explorer</h2>
+        <div className="card-title-row">
+          <AlertIcon size={16} />
+          <h2 className="card-title">Incident Explorer</h2>
+        </div>
         <div className="row-actions">
           <span className="mono muted">
             Storage: {data?.storage_mode ?? "unknown"} | Matching: {filtered.length}
           </span>
           <button className="btn" onClick={() => void refresh()} type="button">
-            Refresh
+            <RefreshIcon size={14} />
+            <span>Refresh</span>
           </button>
         </div>
       </div>
 
       <div className="filter-bar">
-        <input
-          aria-label="Search incidents by ID or title"
-          className="input"
-          placeholder="Search incident ID or title..."
-          value={search}
-          onChange={(e) => {
-            setSearch(e.target.value);
-            setPage(0);
-          }}
-        />
+        <div className="input-icon-wrap">
+          <SearchIcon size={15} />
+          <input
+            aria-label="Search incidents by ID or title"
+            className="input"
+            placeholder="Search incident ID or title..."
+            value={search}
+            onChange={(e) => {
+              setSearch(e.target.value);
+              setPage(0);
+            }}
+          />
+        </div>
 
         <select
           aria-label="Filter by status"
@@ -124,7 +132,7 @@ export function IncidentsPage() {
 
       {error && (
         <div className="alert alert-error" role="alert">
-          Failed to load incidents: {error}
+          <span>Failed to load incidents: {error}</span>
         </div>
       )}
 
@@ -145,13 +153,16 @@ export function IncidentsPage() {
                   <th>Source</th>
                   <th>First Detected</th>
                   <th>Last Updated</th>
+                  <th>Action</th>
                 </tr>
               </thead>
               <tbody>
                 {pageItems.map((inc) => (
                   <tr key={inc.id}>
                     <td className="mono">
-                      <Link to={`/incidents/${inc.id}`}>{inc.id.slice(0, 8)}...</Link>
+                      <Link to={`/incidents/${inc.id}`} title={inc.id}>
+                        {inc.id.slice(0, 8)}...
+                      </Link>
                     </td>
                     <td>
                       <Link to={`/incidents/${inc.id}`}>
@@ -166,8 +177,19 @@ export function IncidentsPage() {
                       <StatusBadge value={inc.status} />
                     </td>
                     <td className="mono">{inc.source}</td>
-                    <td className="mono">{formatTimestamp(inc.first_seen_at)}</td>
-                    <td className="mono">{formatTimestamp(inc.updated_at)}</td>
+                    <td>
+                      <div className="mono">{formatTimestamp(inc.first_seen_at)}</div>
+                      <div className="subtext">{formatRelativeTime(inc.first_seen_at)}</div>
+                    </td>
+                    <td>
+                      <div className="mono">{formatTimestamp(inc.updated_at)}</div>
+                      <div className="subtext">{formatRelativeTime(inc.updated_at)}</div>
+                    </td>
+                    <td>
+                      <Link to={`/incidents/${inc.id}`} className="btn btn-sm">
+                        Inspect
+                      </Link>
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -180,7 +202,7 @@ export function IncidentsPage() {
             </span>
             <div className="row-actions">
               <button
-                className="btn"
+                className="btn btn-sm"
                 disabled={safePage === 0}
                 onClick={() => setPage((p) => Math.max(0, p - 1))}
                 type="button"
@@ -188,7 +210,7 @@ export function IncidentsPage() {
                 Previous
               </button>
               <button
-                className="btn"
+                className="btn btn-sm"
                 disabled={safePage >= totalPages - 1}
                 onClick={() => setPage((p) => Math.min(totalPages - 1, p + 1))}
                 type="button"

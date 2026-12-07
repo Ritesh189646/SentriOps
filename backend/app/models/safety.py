@@ -36,7 +36,7 @@ class ApprovalRecord(BaseModel):
     """Persisted human approval request and lifecycle state."""
 
     approval_id: UUID
-    incident_id: UUID
+    incident_id: UUID | None = None
     investigation_id: UUID | None = None
     requested_tool: str
     validated_arguments: dict[str, Any] = Field(default_factory=dict)

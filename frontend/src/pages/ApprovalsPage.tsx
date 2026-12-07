@@ -1,7 +1,16 @@
 import { useCallback, useState } from "react";
 import { Link } from "react-router-dom";
 import { apiClient, getPollIntervalMs } from "../api/client";
-import { StatusBadge, formatTimestamp } from "../components/StatusBadge";
+import {
+  CheckCircleIcon,
+  ClockIcon,
+  CloseIcon,
+  EyeIcon,
+  RefreshIcon,
+  ShieldIcon,
+  XCircleIcon,
+} from "../components/Icons";
+import { StatusBadge, formatRelativeTime, formatTimestamp } from "../components/StatusBadge";
 import { usePolling } from "../hooks/usePolling";
 import type { ApprovalRecord, RemediationRecord } from "../types/api";
 
@@ -18,7 +27,11 @@ async function fetchApprovalsBundle(): Promise<ApprovalsBundle> {
   ]);
 
   const incidentIds = Array.from(
-    new Set(pendingRes.items.map((item) => item.incident_id)),
+    new Set(
+      pendingRes.items
+        .map((item) => item.incident_id)
+        .filter((id): id is string => Boolean(id)),
+    ),
   );
   const remediationResults = await Promise.allSettled(
     incidentIds.map((id) => apiClient.getRemediationHistory(id)),
@@ -49,7 +62,10 @@ function isExpired(iso: string): boolean {
 
 export function ApprovalsPage() {
   const fetcher = useCallback(() => fetchApprovalsBundle(), []);
-  const { data, loading, error, refresh } = usePolling(fetcher, getPollIntervalMs());
+  const { data, loading, error, lastUpdatedAt, refresh } = usePolling(
+    fetcher,
+    getPollIntervalMs(),
+  );
 
   const [detailTarget, setDetailTarget] = useState<ApprovalRecord | null>(null);
   const [confirmMode, setConfirmMode] = useState<"approve" | "reject" | null>(null);
@@ -138,7 +154,7 @@ export function ApprovalsPage() {
     <div>
       {error && (
         <div className="alert alert-error" role="alert">
-          Unable to load approval queue: {error}
+          <span>Unable to load approval queue: {error}</span>
         </div>
       )}
       {feedback && (
@@ -146,15 +162,24 @@ export function ApprovalsPage() {
           className={`alert ${feedback.kind === "ok" ? "alert-ok" : "alert-error"}`}
           role="alert"
         >
-          {feedback.text}
+          <span>{feedback.text}</span>
         </div>
       )}
 
       <div className="card">
         <div className="card-header">
-          <h2 className="card-title">Pending Human Approvals ({pending.length})</h2>
+          <div>
+            <div className="card-title-row">
+              <ShieldIcon size={16} />
+              <h2 className="card-title">Pending Human Approvals ({pending.length})</h2>
+            </div>
+            <div className="subtext">
+              Last synced: <span className="mono">{formatTimestamp(lastUpdatedAt)}</span>
+            </div>
+          </div>
           <button className="btn" onClick={() => void refresh()} type="button">
-            Refresh
+            <RefreshIcon size={14} />
+            <span>Refresh</span>
           </button>
         </div>
 
@@ -181,10 +206,14 @@ export function ApprovalsPage() {
                   </div>
                 </div>
 
-                <div className="kv-grid" style={{ marginBottom: 10 }}>
-                  <div className="kv-label">Incident Reference</div>
+                <div className="kv-grid" style={{ marginBottom: 12 }}>
+                  <div className="kv-label">Target Reference</div>
                   <div className="mono">
-                    <Link to={`/incidents/${item.incident_id}`}>{item.incident_id}</Link>
+                    {item.incident_id ? (
+                      <Link to={`/incidents/${item.incident_id}`}>{item.incident_id}</Link>
+                    ) : (
+                      <Link to="/service-testing">Service Testing Target</Link>
+                    )}
                   </div>
                   <div className="kv-label">Requested Action</div>
                   <div>{item.action_description}</div>
@@ -196,9 +225,14 @@ export function ApprovalsPage() {
                       <div>{linkedRem.proposal.expected_outcome}</div>
                     </>
                   )}
-                  <div className="kv-label">Expiration Time</div>
+                  <div className="kv-label">Requested Time</div>
                   <div className="mono">
-                    {formatTimestamp(item.expires_at)}{" "}
+                    {formatTimestamp(item.requested_at)} ({formatRelativeTime(item.requested_at)})
+                  </div>
+                  <div className="kv-label">Expiration Time</div>
+                  <div className="mono" style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                    <ClockIcon size={13} />
+                    <span>{formatTimestamp(item.expires_at)}</span>
                     {expired && <span className="badge badge-danger">Expired</span>}
                   </div>
                   <div className="kv-label">Validated Arguments</div>
@@ -216,7 +250,8 @@ export function ApprovalsPage() {
                     disabled={expired || submitting}
                     onClick={() => openConfirm("approve", item)}
                   >
-                    Approve
+                    <CheckCircleIcon size={14} />
+                    <span>Approve</span>
                   </button>
                   <button
                     type="button"
@@ -224,14 +259,16 @@ export function ApprovalsPage() {
                     disabled={expired || submitting}
                     onClick={() => openConfirm("reject", item)}
                   >
-                    Reject
+                    <XCircleIcon size={14} />
+                    <span>Reject</span>
                   </button>
                   <button
                     type="button"
                     className="btn"
                     onClick={() => setDetailTarget(item)}
                   >
-                    View Details
+                    <EyeIcon size={14} />
+                    <span>View Details</span>
                   </button>
                 </div>
               </div>
@@ -242,7 +279,10 @@ export function ApprovalsPage() {
 
       <div className="card">
         <div className="card-header">
-          <h2 className="card-title">Recent Approval Decisions</h2>
+          <div className="card-title-row">
+            <ClockIcon size={16} />
+            <h2 className="card-title">Recent Approval Decisions ({history.length})</h2>
+          </div>
         </div>
         {history.length === 0 ? (
           <div className="empty-state">No approval records found.</div>
@@ -256,30 +296,50 @@ export function ApprovalsPage() {
                   <th>Status</th>
                   <th>Approver</th>
                   <th>Incident</th>
-                  <th>Requested</th>
+                  <th>Requested Time</th>
+                  <th>Decision Time</th>
                   <th>Details</th>
                 </tr>
               </thead>
               <tbody>
                 {history.map((item) => (
                   <tr key={item.approval_id}>
-                    <td className="mono">{item.requested_tool}</td>
+                    <td>
+                      <div className="mono"><strong>{item.requested_tool}</strong></div>
+                      <div className="subtext mono" title={item.approval_id}>
+                        {item.approval_id.slice(0, 8)}...
+                      </div>
+                    </td>
                     <td><StatusBadge value={item.risk_level} /></td>
                     <td><StatusBadge value={item.approval_status} /></td>
                     <td className="mono">{item.approver_id ?? "Pending"}</td>
                     <td className="mono">
-                      <Link to={`/incidents/${item.incident_id}`}>
-                        {item.incident_id.slice(0, 8)}...
-                      </Link>
+                      {item.incident_id ? (
+                        <Link to={`/incidents/${item.incident_id}`} title={item.incident_id}>
+                          {item.incident_id.slice(0, 8)}...
+                        </Link>
+                      ) : (
+                        <Link to="/service-testing">Service Target</Link>
+                      )}
                     </td>
-                    <td className="mono">{formatTimestamp(item.requested_at)}</td>
+                    <td>
+                      <div className="mono">{formatTimestamp(item.requested_at)}</div>
+                      <div className="subtext">{formatRelativeTime(item.requested_at)}</div>
+                    </td>
+                    <td>
+                      <div className="mono">{formatTimestamp(item.decision_at)}</div>
+                      {item.decision_at && (
+                        <div className="subtext">{formatRelativeTime(item.decision_at)}</div>
+                      )}
+                    </td>
                     <td>
                       <button
                         type="button"
-                        className="btn"
+                        className="btn btn-sm"
                         onClick={() => setDetailTarget(item)}
                       >
-                        Inspect
+                        <EyeIcon size={13} />
+                        <span>Inspect</span>
                       </button>
                     </td>
                   </tr>
@@ -293,16 +353,29 @@ export function ApprovalsPage() {
       {confirmTarget && confirmMode && (
         <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label="Confirm approval decision">
           <div className="modal-panel">
-            <h3 className="card-title" style={{ marginBottom: 10 }}>
-              {confirmMode === "approve"
-                ? "Confirm Action Authorization"
-                : "Confirm Action Rejection"}
-            </h3>
+            <div className="card-header">
+              <h3 className="card-title">
+                {confirmMode === "approve"
+                  ? "Confirm Action Authorization"
+                  : "Confirm Action Rejection"}
+              </h3>
+              <button
+                type="button"
+                className="btn btn-sm"
+                disabled={submitting}
+                onClick={closeConfirm}
+                aria-label="Close confirmation"
+              >
+                <CloseIcon size={14} />
+              </button>
+            </div>
             <div className="alert alert-warn">
-              Risk level: <strong>{confirmTarget.risk_level}</strong>. Authorizing this action
-              permits server-side execution of{" "}
-              <code className="mono">{confirmTarget.requested_tool}</code> strictly with the
-              exact arguments shown below.
+              <span>
+                Risk level: <strong>{confirmTarget.risk_level}</strong>. Authorizing this action
+                permits server-side execution of{" "}
+                <code className="mono">{confirmTarget.requested_tool}</code> strictly with the
+                exact arguments shown below.
+              </span>
             </div>
             <div className="kv-grid" style={{ marginBottom: 12 }}>
               <div className="kv-label">Approval ID</div>
@@ -366,12 +439,81 @@ export function ApprovalsPage() {
         <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label="Approval details">
           <div className="modal-panel">
             <div className="card-header">
-              <h3 className="card-title">Approval Record Detail</h3>
-              <button type="button" className="btn" onClick={() => setDetailTarget(null)}>
-                Close
+              <div className="card-title-row">
+                <ShieldIcon size={16} />
+                <h3 className="card-title">Approval Record Detail</h3>
+              </div>
+              <button type="button" className="btn btn-sm" onClick={() => setDetailTarget(null)}>
+                <CloseIcon size={14} />
+                <span>Close</span>
               </button>
             </div>
-            <pre className="code-block">{JSON.stringify(detailTarget, null, 2)}</pre>
+
+            <div className="kv-grid" style={{ marginBottom: 14 }}>
+              <div className="kv-label">Approval ID</div>
+              <div className="mono">{detailTarget.approval_id}</div>
+              <div className="kv-label">Requested Tool</div>
+              <div className="mono"><strong>{detailTarget.requested_tool}</strong></div>
+              <div className="kv-label">Approval Status</div>
+              <div><StatusBadge value={detailTarget.approval_status} /></div>
+              <div className="kv-label">Risk Level</div>
+              <div><StatusBadge value={detailTarget.risk_level} /></div>
+              <div className="kv-label">Approver</div>
+              <div className="mono">{detailTarget.approver_id ?? "Pending"}</div>
+              <div className="kv-label">Target Reference</div>
+              <div className="mono">
+                {detailTarget.incident_id ? (
+                  <Link to={`/incidents/${detailTarget.incident_id}`} onClick={() => setDetailTarget(null)}>
+                    {detailTarget.incident_id}
+                  </Link>
+                ) : (
+                  <Link to="/service-testing" onClick={() => setDetailTarget(null)}>
+                    Service Testing Target
+                  </Link>
+                )}
+              </div>
+              <div className="kv-label">Requested At</div>
+              <div className="mono">{formatTimestamp(detailTarget.requested_at)}</div>
+              <div className="kv-label">Expires At</div>
+              <div className="mono">{formatTimestamp(detailTarget.expires_at)}</div>
+              <div className="kv-label">Decision At</div>
+              <div className="mono">{formatTimestamp(detailTarget.decision_at)}</div>
+              <div className="kv-label">Executed At</div>
+              <div className="mono">{formatTimestamp(detailTarget.executed_at)}</div>
+              <div className="kv-label">Arguments Hash</div>
+              <div className="mono" style={{ wordBreak: "break-all" }}>{detailTarget.arguments_hash}</div>
+              <div className="kv-label">Description</div>
+              <div>{detailTarget.action_description}</div>
+              {detailTarget.rejection_reason && (
+                <>
+                  <div className="kv-label">Rejection Reason</div>
+                  <div>{detailTarget.rejection_reason}</div>
+                </>
+              )}
+            </div>
+
+            <div style={{ marginBottom: 12 }}>
+              <div className="kv-label">Validated Arguments</div>
+              <pre className="code-block">
+                {JSON.stringify(detailTarget.validated_arguments, null, 2)}
+              </pre>
+            </div>
+
+            {detailTarget.execution_result && (
+              <div style={{ marginBottom: 12 }}>
+                <div className="kv-label">Execution Result</div>
+                <pre className="code-block">
+                  {JSON.stringify(detailTarget.execution_result, null, 2)}
+                </pre>
+              </div>
+            )}
+
+            <details>
+              <summary className="subtext" style={{ cursor: "pointer" }}>
+                Raw JSON Payload
+              </summary>
+              <pre className="code-block">{JSON.stringify(detailTarget, null, 2)}</pre>
+            </details>
           </div>
         </div>
       )}

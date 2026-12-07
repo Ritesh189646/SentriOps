@@ -1,5 +1,6 @@
 import { useCallback } from "react";
 import { apiClient, getPollIntervalMs } from "../api/client";
+import { RefreshIcon, ServerIcon } from "../components/Icons";
 import { StatusBadge, formatTimestamp } from "../components/StatusBadge";
 import { usePolling } from "../hooks/usePolling";
 import type {
@@ -182,13 +183,17 @@ export function StatusPage() {
     <div className="card">
       <div className="card-header">
         <div>
-          <h2 className="card-title">System and Integration Status</h2>
-          <div className="muted" style={{ fontSize: 12 }}>
+          <div className="card-title-row">
+            <ServerIcon size={16} />
+            <h2 className="card-title">System and Integration Status</h2>
+          </div>
+          <div className="subtext">
             Last checked: <span className="mono">{formatTimestamp(lastUpdatedAt)}</span>
           </div>
         </div>
         <button type="button" className="btn" onClick={() => void refresh()}>
-          Re-check All
+          <RefreshIcon size={14} />
+          <span>Re-check All</span>
         </button>
       </div>
 

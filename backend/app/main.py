@@ -19,6 +19,7 @@ from app.routes.health import router as health_router
 from app.routes.incidents import router as incidents_router
 from app.routes.monitoring import router as monitoring_router
 from app.routes.remediation import router as remediation_router
+from app.routes.service_testing import router as service_testing_router
 from app.routes.tools import router as tools_router
 from app.services.monitoring_service import get_monitoring_service
 
@@ -87,6 +88,7 @@ app.include_router(tools_router)
 app.include_router(approvals_router)
 app.include_router(audit_router)
 app.include_router(remediation_router)
+app.include_router(service_testing_router)
 
 
 @app.middleware("http")

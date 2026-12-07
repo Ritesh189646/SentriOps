@@ -76,6 +76,24 @@ class WriteDiagnosticMarkerArgs(BaseModel):
     note: str = Field(..., min_length=1, max_length=200)
 
 
+class AuthorizeServiceTargetArgs(BaseModel):
+    """Human authorization gate for registering an external service testing target."""
+
+    model_config = ConfigDict(extra="forbid")
+    service_id: UUID
+    name: str = Field(..., min_length=2, max_length=128)
+    base_url: str = Field(..., min_length=8, max_length=512)
+    health_path: str = Field(..., min_length=1, max_length=256)
+    authorized_by: str = Field(..., min_length=2, max_length=128)
+
+
+class RunRegisteredServiceTestArgs(BaseModel):
+    """Read-only allowlisted MCP check on a pre-authorized Service Testing target."""
+
+    model_config = ConfigDict(extra="forbid")
+    service_id: UUID
+
+
 class ToolDefinition(BaseModel):
     """Public metadata for an allowlisted MCP engineering tool."""
 

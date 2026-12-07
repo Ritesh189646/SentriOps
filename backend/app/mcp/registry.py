@@ -8,12 +8,14 @@ from types import MappingProxyType
 from pydantic import BaseModel
 
 from app.models.mcp import (
+    AuthorizeServiceTargetArgs,
     GetApplicationHealthArgs,
     GetIncidentDetailsArgs,
     GetIncidentEvidenceArgs,
     GetRecentApplicationLogsArgs,
     ProposeServiceRestartArgs,
     RunPredefinedDiagnosticArgs,
+    RunRegisteredServiceTestArgs,
     ToolAccessMode,
     ToolDefinition,
     WriteDiagnosticMarkerArgs,
@@ -128,6 +130,30 @@ _INITIAL_SPECS: tuple[RegisteredToolSpec, ...] = (
         args_model=ProposeServiceRestartArgs,
         risk_level="MUTATING",
         timeout_seconds=5.0,
+    ),
+    RegisteredToolSpec(
+        name="authorize_service_target",
+        description=(
+            "Human approval gate authorizing a registered website or API endpoint for safe "
+            "read-only health, HTTP status, latency, and SSL checks."
+        ),
+        access_mode="mutating",
+        requires_approval=True,
+        args_model=AuthorizeServiceTargetArgs,
+        risk_level="MUTATING",
+        timeout_seconds=5.0,
+    ),
+    RegisteredToolSpec(
+        name="run_registered_service_test",
+        description=(
+            "Read-only execution of safe health, HTTP status, latency, and SSL checks against "
+            "a pre-approved Service Testing target registered in PostgreSQL."
+        ),
+        access_mode="read_only",
+        requires_approval=False,
+        args_model=RunRegisteredServiceTestArgs,
+        risk_level="READ_ONLY",
+        timeout_seconds=15.0,
     ),
 )
 

@@ -15,9 +15,14 @@ import type {
   InvestigationRecord,
   MonitoringCycleSummary,
   MonitoringStatusResponse,
+  RegisterServicePayload,
   RemediationActionListResponse,
   RemediationHistoryResponse,
   RemediationRecord,
+  ServiceTargetListResponse,
+  ServiceTargetRecord,
+  ServiceTestRunListResponse,
+  ServiceTestRunRecord,
   ToolExecutionHistoryResponse,
   ToolListResponse,
 } from "../types/api";
@@ -328,6 +333,40 @@ export class SentriOpsApiClient {
       method: "POST",
       timeoutMs: 30000,
     });
+  }
+
+  listServices(limit: number = 100): Promise<ServiceTargetListResponse> {
+    return this.request<ServiceTargetListResponse>(`/service-testing/services?limit=${limit}`);
+  }
+
+  registerService(payload: RegisterServicePayload): Promise<ServiceTargetRecord> {
+    return this.request<ServiceTargetRecord>("/service-testing/services", {
+      method: "POST",
+      body: payload,
+      timeoutMs: 20000,
+    });
+  }
+
+  revokeService(serviceId: string, reason: string = "Revoked via console"): Promise<ServiceTargetRecord> {
+    return this.request<ServiceTargetRecord>(`/service-testing/services/${serviceId}/revoke`, {
+      method: "POST",
+      body: { revoked_by: "sre-operator", reason },
+    });
+  }
+
+  runServiceTest(serviceId: string, triggeredBy: string = "sre-operator"): Promise<ServiceTestRunRecord> {
+    return this.request<ServiceTestRunRecord>(`/service-testing/services/${serviceId}/run`, {
+      method: "POST",
+      body: { triggered_by: triggeredBy },
+      timeoutMs: 45000,
+    });
+  }
+
+  listServiceRuns(serviceId?: string, limit: number = 50): Promise<ServiceTestRunListResponse> {
+    const path = serviceId
+      ? `/service-testing/services/${serviceId}/runs?limit=${limit}`
+      : `/service-testing/runs?limit=${limit}`;
+    return this.request<ServiceTestRunListResponse>(path);
   }
 }
 

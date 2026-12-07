@@ -14,12 +14,14 @@ const OK_VALUES = new Set([
   "validated",
   "allowed",
   "valid",
+  "passed",
   "read_only",
   "low",
 ]);
 
 const WARN_VALUES = new Set([
   "pending",
+  "pending_approval",
   "awaiting_approval",
   "approval_required",
   "partially_recovered",
@@ -33,6 +35,9 @@ const WARN_VALUES = new Set([
   "executing",
   "in_progress",
   "skipped",
+  "started",
+  "degraded",
+  "warning",
 ]);
 
 const DANGER_VALUES = new Set([
@@ -42,6 +47,7 @@ const DANGER_VALUES = new Set([
   "unavailable",
   "failed",
   "rejected",
+  "revoked",
   "expired",
   "blocked",
   "high_risk",
@@ -63,7 +69,11 @@ export function StatusBadge({ value }: StatusBadgeProps) {
     variant = "badge badge-danger";
   } else if (WARN_VALUES.has(normalized)) {
     variant = "badge badge-warn";
-  } else if (normalized === "proposed" || normalized === "low_risk") {
+  } else if (
+    normalized === "proposed" ||
+    normalized === "low_risk" ||
+    normalized === "recorded"
+  ) {
     variant = "badge badge-info";
   }
   return <span className={variant}>{value}</span>;
@@ -74,4 +84,22 @@ export function formatTimestamp(iso?: string | null): string {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return iso;
   return date.toISOString().replace("T", " ").replace(/\.\d+Z$/, " UTC");
+}
+
+export function formatRelativeTime(iso?: string | null): string {
+  if (!iso) return "";
+  const ts = new Date(iso).getTime();
+  if (Number.isNaN(ts)) return "";
+  const diffSec = Math.round((Date.now() - ts) / 1000);
+  if (diffSec < 0) {
+    const ahead = Math.abs(diffSec);
+    if (ahead < 60) return `in ${ahead}s`;
+    if (ahead < 3600) return `in ${Math.round(ahead / 60)}m`;
+    if (ahead < 86400) return `in ${Math.round(ahead / 3600)}h`;
+    return `in ${Math.round(ahead / 86400)}d`;
+  }
+  if (diffSec < 60) return `${diffSec}s ago`;
+  if (diffSec < 3600) return `${Math.round(diffSec / 60)}m ago`;
+  if (diffSec < 86400) return `${Math.round(diffSec / 3600)}h ago`;
+  return `${Math.round(diffSec / 86400)}d ago`;
 }

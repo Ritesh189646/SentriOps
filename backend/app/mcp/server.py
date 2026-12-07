@@ -292,5 +292,23 @@ def propose_service_restart(
     }
 
 
+@mcp_server.tool()
+def run_registered_service_test(service_id: str) -> dict[str, Any]:
+    """Run safe HTTP/SSL checks strictly for an already-authorized Service Testing target."""
+    from app.services.service_testing_service import get_service_testing_service
+
+    settings = get_settings()
+    parsed_id = UUID(service_id)
+    run_rec = get_service_testing_service().run_service_checks(
+        settings,
+        parsed_id,
+        triggered_by="mcp_tool:run_registered_service_test",
+    )
+    return sanitize_structure(
+        run_rec.model_dump(mode="json"),
+        secrets=settings.get_all_secrets(),
+    )
+
+
 if __name__ == "__main__":
     mcp_server.run(transport="stdio")

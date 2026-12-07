@@ -20,6 +20,11 @@ from app.repositories.remediation_repository import (
     RemediationRepository,
     get_remediation_repository,
 )
+from app.repositories.service_testing_repository import (
+    ServiceTestingPersistenceError,
+    ServiceTestingRepository,
+    get_service_testing_repository,
+)
 from app.services.audit_service import AuditService, get_audit_service
 from app.services.remediation_registry import (
     RemediationRegistry,
@@ -63,6 +68,7 @@ class ApprovalService:
         registry: ToolRegistry | None = None,
         remediation_registry: RemediationRegistry | None = None,
         remediation_repository: RemediationRepository | None = None,
+        service_testing_repository: ServiceTestingRepository | None = None,
     ) -> None:
         self._repo = repository if repository is not None else get_approval_repository()
         self._policy = (
@@ -81,6 +87,11 @@ class ApprovalService:
             if remediation_repository is not None
             else get_remediation_repository()
         )
+        self._service_testing_repo = (
+            service_testing_repository
+            if service_testing_repository is not None
+            else get_service_testing_repository()
+        )
         self._schema_validator = ToolSchemaValidator()
         self._remediation_validator = RemediationValidator(registry=self._remediation_registry)
 
@@ -97,7 +108,7 @@ class ApprovalService:
         self,
         settings: Settings,
         *,
-        incident_id: UUID,
+        incident_id: UUID | None,
         investigation_id: UUID | None,
         tool_name: str,
         validated_arguments: dict[str, Any],
@@ -292,6 +303,55 @@ class ApprovalService:
                 )
             return approved_record
 
+        if approved_record.requested_tool == "authorize_service_target":
+            linked_service = None
+            if self._service_testing_repo is not None:
+                try:
+                    linked_service = await anyio.to_thread.run_sync(
+                        self._service_testing_repo.get_by_approval_id, settings, approval_id
+                    )
+                except ServiceTestingPersistenceError:
+                    linked_service = None
+
+            if linked_service is not None:
+                updated_service = linked_service.model_copy(
+                    update={"authorization_status": "approved", "updated_at": now}
+                )
+                await anyio.to_thread.run_sync(
+                    self._service_testing_repo.update_service, settings, updated_service
+                )
+
+            authorized_record = approved_record.model_copy(
+                update={
+                    "approval_status": "executed",
+                    "execution_result": {
+                        "authorized": True,
+                        "service_id": approved_record.validated_arguments.get("service_id"),
+                        "base_url": approved_record.validated_arguments.get("base_url"),
+                    },
+                    "executed_at": now,
+                }
+            )
+            await anyio.to_thread.run_sync(
+                self._repo.update_approval, settings, authorized_record
+            )
+            await anyio.to_thread.run_sync(
+                lambda: self._audit.record_event(
+                    settings,
+                    event_type="service_authorized",
+                    actor=approver_id,
+                    action_summary=(
+                        f"Authorized Service Testing target '{approved_record.validated_arguments.get('name')}'"
+                    ),
+                    decision="approved",
+                    relevant_references={
+                        "approval_id": str(approval_id),
+                        "service_id": approved_record.validated_arguments.get("service_id"),
+                    },
+                )
+            )
+            return authorized_record
+
         # Execute through the gated MCP ToolExecutionService
         exec_record = await self._executor.execute_approved_tool(
             settings,
@@ -376,6 +436,23 @@ class ApprovalService:
                         self._remediation_repo.update_remediation, settings, updated_rem
                     )
             except RemediationPersistenceError:
+                pass
+        if (
+            self._service_testing_repo is not None
+            and rejected.requested_tool == "authorize_service_target"
+        ):
+            try:
+                linked_svc = await anyio.to_thread.run_sync(
+                    self._service_testing_repo.get_by_approval_id, settings, approval_id
+                )
+                if linked_svc is not None and linked_svc.authorization_status == "pending_approval":
+                    updated_svc = linked_svc.model_copy(
+                        update={"authorization_status": "rejected", "updated_at": now}
+                    )
+                    await anyio.to_thread.run_sync(
+                        self._service_testing_repo.update_service, settings, updated_svc
+                    )
+            except ServiceTestingPersistenceError:
                 pass
         await anyio.to_thread.run_sync(
             lambda: self._audit.record_event(

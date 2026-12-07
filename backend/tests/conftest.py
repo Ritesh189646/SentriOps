@@ -81,6 +81,9 @@ def test_settings() -> Settings:
         remediation_api_restart_mode="inprocess_reset",
         remediation_require_llm=False,
         dev_fault_file=None,
+        service_test_timeout_seconds=5.0,
+        service_test_allow_local_targets=False,
+        service_test_allowed_hosts=[],
         _env_file=None,
     )
 

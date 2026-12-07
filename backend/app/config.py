@@ -94,6 +94,11 @@ class Settings(BaseSettings):
         ]
     )
 
+    # Service Testing module settings (SSRF & timeout safeguards)
+    service_test_timeout_seconds: float = Field(default=10.0, ge=1.0, le=30.0)
+    service_test_allow_local_targets: bool = False
+    service_test_allowed_hosts: list[str] = Field(default_factory=list)
+
     @field_validator(
         "sie_base_url",
         "sie_rerank_model",

@@ -197,7 +197,7 @@ export type ApprovalStatus =
 
 export interface ApprovalRecord {
   approval_id: string;
-  incident_id: string;
+  incident_id?: string | null;
   investigation_id?: string | null;
   requested_tool: string;
   validated_arguments: Record<string, unknown>;
@@ -365,5 +365,91 @@ export interface RemediationRecord {
 export interface RemediationHistoryResponse {
   incident_id: string;
   items: RemediationRecord[];
+  count: number;
+}
+
+export type ServiceAuthorizationStatus =
+  | "pending_approval"
+  | "approved"
+  | "rejected"
+  | "revoked";
+
+export type ServiceTestOverallStatus = "passed" | "degraded" | "failed";
+export type CheckStatus = "passed" | "warning" | "failed" | "skipped";
+
+export interface RegisterServicePayload {
+  name: string;
+  base_url: string;
+  health_path: string;
+  authorized_by: string;
+  authorization_note: string;
+  ownership_confirmed: boolean;
+  check_health: boolean;
+  check_http_status: boolean;
+  check_response_time: boolean;
+  check_ssl: boolean;
+  expected_status_code: number;
+  max_response_time_ms: number;
+  ssl_expiry_warning_days: number;
+  auto_diagnose_on_failure: boolean;
+}
+
+export interface ServiceCheckDetail {
+  check_name: "health" | "http_status" | "response_time" | "ssl_certificate";
+  status: CheckStatus;
+  detail: string;
+  observed: Record<string, unknown>;
+}
+
+export interface ServiceTargetRecord {
+  service_id: string;
+  name: string;
+  base_url: string;
+  health_path: string;
+  authorized_by: string;
+  authorization_note: string;
+  ownership_confirmed: boolean;
+  authorization_status: ServiceAuthorizationStatus;
+  approval_id?: string | null;
+  check_health: boolean;
+  check_http_status: boolean;
+  check_response_time: boolean;
+  check_ssl: boolean;
+  expected_status_code: number;
+  max_response_time_ms: number;
+  ssl_expiry_warning_days: number;
+  auto_diagnose_on_failure: boolean;
+  last_test_status?: ServiceTestOverallStatus | null;
+  last_tested_at?: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ServiceTargetListResponse {
+  items: ServiceTargetRecord[];
+  count: number;
+}
+
+export interface ServiceTestRunRecord {
+  test_run_id: string;
+  service_id: string;
+  triggered_by: string;
+  overall_status: ServiceTestOverallStatus;
+  http_status?: number | null;
+  response_time_ms?: number | null;
+  ssl_valid?: boolean | null;
+  ssl_days_remaining?: number | null;
+  ssl_expires_at?: string | null;
+  checks: ServiceCheckDetail[];
+  failure_reason?: string | null;
+  incident_id?: string | null;
+  diagnosis_id?: string | null;
+  started_at: string;
+  completed_at: string;
+}
+
+export interface ServiceTestRunListResponse {
+  service_id?: string | null;
+  items: ServiceTestRunRecord[];
   count: number;
 }
